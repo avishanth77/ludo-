@@ -74,7 +74,9 @@ export const RemoteDiceControlPage: React.FC = () => {
     try {
       const state = await apiRequest<LiveRoomState>(`/admin/rooms/${roomId}/live`);
       setLive(state);
-      if (state.players.length > 0) {
+      if (state.current_turn_player_id) {
+        setSelectedPlayerId(state.current_turn_player_id);
+      } else if (state.players.length > 0) {
         setSelectedPlayerId((prev) =>
           state.players.some((p) => p.id === prev) ? prev : state.players[0].id,
         );
