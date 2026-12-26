@@ -117,10 +117,11 @@ export const PlayLudoPage: React.FC = () => {
   const [onlineRoomControlled, setOnlineRoomControlled] = useState(false);
   const [onlineSessionId, setOnlineSessionId] = useState('');
   const [onlineError, setOnlineError] = useState('');
+  const [onlineMyUserId, setOnlineMyUserId] = useState('');
   const [ws, setWs] = useState<WebSocket | null>(null);
   const [onlineState, setOnlineState] = useState<{
     current_turn_player_id?: string | null;
-    players: { id: string; display_name: string; color: PlayerColor; tokens: { token_index: number; position: number; state: string; is_safe: boolean }[] }[];
+    players: { id: string; user_id?: string | null; display_name: string; color: PlayerColor; tokens: { token_index: number; position: number; state: string; is_safe: boolean }[] }[];
     last_dice_value?: number | null;
     turn_phase?: string;
     is_controlled?: boolean;
@@ -205,6 +206,17 @@ export const PlayLudoPage: React.FC = () => {
       });
       if (!authRes.ok) throw new Error('Could not register guest player');
       const auth = await authRes.json();
+      try {
+        const meRes = await fetch(`${API_BASE}/users/me`, {
+          headers: { Authorization: `Bearer ${auth.access_token}` },
+        });
+        if (meRes.ok) {
+          const me = await meRes.json();
+          setOnlineMyUserId(me.id);
+        }
+      } catch {
+        // ignore
+      }
 
       const code = onlineCode.trim().toUpperCase();
       const joinRes = await fetch(`${API_BASE}/rooms/${code}/join`, {
@@ -242,6 +254,7 @@ export const PlayLudoPage: React.FC = () => {
           socket.send(JSON.stringify({ event: 'state.sync_request', payload: { last_seen_seq: msg.seq } }));
         } else if (msg.event === 'error') {
           setOnlineError(msg.payload.message);
+          setStatus(msg.payload.message);
         }
       };
       setWs(socket);
@@ -255,9 +268,18 @@ export const PlayLudoPage: React.FC = () => {
 
   const rollOnline = () => {
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    setOnlineError('');
     playTone(520, soundOn);
     ws.send(JSON.stringify({ event: 'dice.roll', payload: { idempotency_key: crypto.randomUUID() } }));
   };
+
+  const myOnlinePlayer = mode === 'online'
+    ? onlineState?.players.find((p) => p.user_id && p.user_id === onlineMyUserId)
+    : undefined;
+  const turnOnlinePlayer = mode === 'online'
+    ? onlineState?.players.find((p) => p.id === onlineState?.current_turn_player_id)
+    : undefined;
+  const isMyOnlineTurn = mode === 'online' && Boolean(myOnlinePlayer && myOnlinePlayer.id === onlineState?.current_turn_player_id);
 
   const moveOnline = (tokenIndex: number) => {
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
@@ -485,11 +507,20 @@ export const PlayLudoPage: React.FC = () => {
                 </span>
               )}
               {mode === 'online' && onlineSessionId && (
-                <span className="inline-block text-[10px] font-semibold uppercase text-indigo-300">
-                  Online Match • {onlineCode}
-                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {myOnlinePlayer && (
+                    <span className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${BG_TINT[myOnlinePlayer.color]}`}>
+                      You: {myOnlinePlayer.color}
+                    </span>
+                  )}
+                  <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${isMyOnlineTurn ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>
+                    {isMyOnlineTurn ? 'Your Turn!' : `Turn: ${turnOnlinePlayer?.color || 'waiting'}`}
+                  </span>
+                </div>
               )}
-              <p className="mt-1 truncate text-sm text-slate-200">{status}</p>
+              <p className={`mt-1 truncate text-sm ${onlineError ? 'text-rose-300' : 'text-slate-200'}`}>
+                {onlineError || status}
+              </p>
             </div>
             <button
               onClick={mode === 'local' ? handleLocalRoll : rollOnline}
