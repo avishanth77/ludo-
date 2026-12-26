@@ -47,6 +47,11 @@ export const LoginPage: React.FC = () => {
           className="w-full rounded-lg bg-brand py-2.5 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50">
           {submitting ? 'Signing in...' : 'Sign In'}
         </button>
+        <div className="pt-2 text-center">
+          <a href="/play" className="text-xs font-medium text-indigo-400 hover:text-indigo-300">
+            Play the Ludo Game →
+          </a>
+        </div>
       </form>
     </div>
   );

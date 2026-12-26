@@ -25,6 +25,7 @@ import {
   SettingsPage,
 } from './pages/AdminPages';
 import { RemoteDiceControlPage } from './pages/RemoteDiceControlPage';
+import { PlayLudoPage } from './play/PlayLudoPage';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Overview', icon: LayoutDashboard },
@@ -98,7 +99,10 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <Shell />
+        <Routes>
+          <Route path="/play" element={<PlayLudoPage />} />
+          <Route path="/*" element={<Shell />} />
+        </Routes>
       </BrowserRouter>
     </AuthProvider>
   );

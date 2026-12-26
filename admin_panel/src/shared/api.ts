@@ -1,5 +1,6 @@
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1';
-export const WS_BASE = import.meta.env.VITE_WS_BASE_URL || 'ws://localhost:8000';
+const DEFAULT_HOST = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
+export const API_BASE = import.meta.env.VITE_API_BASE_URL || `http://${DEFAULT_HOST}:8000/api/v1`;
+export const WS_BASE = import.meta.env.VITE_WS_BASE_URL || `ws://${DEFAULT_HOST}:8000`;
 
 const TOKEN_KEY = 'ludo_admin_access_token';
 
