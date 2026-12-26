@@ -482,22 +482,31 @@ export const PlayLudoPage: React.FC = () => {
     setChatInput('');
   };
 
-  const renderCornerSeat = (color: PlayerColor) => {
+  const renderCornerSeat = (color: PlayerColor, align: 'left' | 'right' = 'left') => {
     const p = displayPlayers.find((pl) => pl.color === color);
     const isTurn = activeColor === color && !isFinished;
+    const label = p?.name || color.toUpperCase();
     return (
-      <div className={`flex flex-col items-center gap-1.5 rounded-2xl p-2 transition ${isTurn ? 'ring-2 ring-amber-400 bg-white/10' : 'opacity-65'}`}>
+      <div
+        className={`flex items-center gap-2 rounded-2xl border px-2.5 py-1.5 transition ${
+          align === 'right' ? 'flex-row-reverse' : 'flex-row'
+        } ${
+          isTurn
+            ? 'border-amber-400 bg-white/15 shadow-[0_0_20px_rgba(245,158,11,0.45)] ring-2 ring-amber-300'
+            : 'border-white/10 bg-black/30 opacity-60'
+        }`}
+      >
         <div
-          className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-white text-sm font-extrabold text-white shadow-lg"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-white text-sm font-extrabold text-white shadow"
           style={{ backgroundColor: HEX[color] }}
-          title={p?.name || color}
+          title={label}
         >
-          {(p?.name || color[0]).slice(0, 1).toUpperCase()}
+          {label.slice(0, 1).toUpperCase()}
         </div>
         <button
           disabled={!isTurn || !canRollNow}
           onClick={mode === 'local' ? handleLocalRoll : rollOnline}
-          className="transition active:scale-90 disabled:cursor-default"
+          className="shrink-0 transition active:scale-90 disabled:cursor-default"
           aria-label={`Roll ${color} dice`}
         >
           <DiceFace
@@ -681,16 +690,15 @@ export const PlayLudoPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Board flanked by 4 Corner Avatar + Dice Boxes */}
-        <div className="my-2 flex w-full max-w-[660px] items-center justify-center gap-2 sm:gap-3">
-          {/* Left seats: Red (top) & Blue (bottom) */}
-          <div className="hidden flex-col justify-between gap-24 sm:flex">
-            {renderCornerSeat('red')}
-            {renderCornerSeat('blue')}
+        {/* Top Seats right above Red (left) & Green (right) yards */}
+        <div className="flex w-full max-w-[460px] flex-col gap-2 my-1">
+          <div className="flex items-center justify-between gap-2">
+            {renderCornerSeat('red', 'left')}
+            {renderCornerSeat('green', 'right')}
           </div>
 
           {/* Exact Classic 15x15 Ludo Board */}
-          <div className="w-full max-w-[460px]">
+          <div className="w-full">
             <svg
               viewBox={`0 0 ${BOARD_PX} ${BOARD_PX}`}
               className="w-full rounded-xl border-[3px] border-slate-900 bg-white shadow-[0_16px_48px_rgba(0,0,0,0.55)]"
@@ -812,15 +820,15 @@ export const PlayLudoPage: React.FC = () => {
             </svg>
           </div>
 
-          {/* Right seats: Green (top) & Yellow (bottom) */}
-          <div className="hidden flex-col justify-between gap-24 sm:flex">
-            {renderCornerSeat('green')}
-            {renderCornerSeat('yellow')}
+          {/* Bottom Seats right below Blue (left) & Yellow (right) yards */}
+          <div className="flex items-center justify-between gap-2">
+            {renderCornerSeat('blue', 'left')}
+            {renderCornerSeat('yellow', 'right')}
           </div>
         </div>
 
-        {/* Bottom Status & Mobile Roll Control */}
-        <div className="flex w-full max-w-[460px] items-center justify-between gap-3 rounded-2xl border border-amber-500/40 bg-slate-950/80 px-4 py-3 backdrop-blur shadow-xl">
+        {/* Bottom Status Bar */}
+        <div className="flex w-full max-w-[460px] items-center justify-between gap-3 rounded-2xl border border-amber-500/40 bg-slate-950/80 px-4 py-2.5 backdrop-blur shadow-xl">
           <div className="min-w-0 flex-1">
             {activeColor && (
               <span
@@ -836,25 +844,16 @@ export const PlayLudoPage: React.FC = () => {
                       : `Turn: ${activeColor}`}
               </span>
             )}
-            <p className={`mt-1 truncate text-sm ${onlineError ? 'text-rose-300' : 'text-amber-50'}`}>
+            <p className={`mt-0.5 truncate text-sm ${onlineError ? 'text-rose-300' : 'text-amber-50'}`}>
               {isFinished ? `Winner: ${game.players.find((p) => p.id === game.rankings[0])?.name}` : onlineError || status}
             </p>
           </div>
-          {isFinished ? (
+          {isFinished && (
             <button
               onClick={() => startLocal(playerCount, vsComputer)}
               className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-sm font-extrabold text-slate-950"
             >
               <Trophy className="h-4 w-4" /> Play Again
-            </button>
-          ) : (
-            <button
-              onClick={mode === 'local' ? handleLocalRoll : rollOnline}
-              disabled={!canRollNow}
-              className="transition active:scale-90 disabled:opacity-40"
-              aria-label="Roll dice"
-            >
-              <DiceFace value={rolling ? tumbleFace : activeDice} rolling={rolling} active={canRollNow} size={50} />
             </button>
           )}
         </div>
