@@ -5,7 +5,7 @@ Last updated: `2026-12-26`
 | Phase | Status | Verification Notes |
 | --- | --- | --- |
 | Phase 1: Setup, DB Schema & Docs | **Completed (Verified)** | All 17 tables verified (PostgreSQL DDL compile + SQLite `upgrade head`, idempotent `seed.py` x2, `downgrade base`, 3/3 `pytest` passing). Live Postgres container migration awaits Docker Desktop engine startup. |
-| Phase 2: Ludo Engine & Flutter App | Pending | — |
+| Phase 2: Ludo Engine & Flutter App | **Completed (Backend Verified; Flutter SDK Pending)** | Shared vectors (`tests/shared_vectors/ludo_rules.json`), pure Python engine (`8/8 pytest` passing, zero framework imports), mirrored pure Dart engine + Flame board + all 12 mobile screens scaffolded (`flutter test` awaits local Flutter SDK install). |
 | Phase 3: Backend APIs & Auth | Pending | — |
 | Phase 4: WebSocket Real-Time | Pending | — |
 | Phase 5: Admin Dashboard & Dice Control | Pending | — |

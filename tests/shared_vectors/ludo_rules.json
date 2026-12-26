@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "board": {
+    "track_length": 52,
+    "finish_position": 57,
+    "home_path_start": 52,
+    "start_offsets": {
+      "red": 0,
+      "green": 13,
+      "yellow": 26,
+      "blue": 39
+    },
+    "safe_global_squares": [0, 8, 13, 21, 26, 34, 39, 47]
+  },
+  "vectors": [
+    {
+      "id": "unlock_requires_six",
+      "description": "Token in home base cannot move on a roll of 5",
+      "dice_value": 5,
+      "from_position": -1,
+      "expected_valid": false
+    },
+    {
+      "id": "unlock_on_six",
+      "description": "Token in home base unlocks to relative position 0 on a roll of 6",
+      "dice_value": 6,
+      "from_position": -1,
+      "expected_valid": true,
+      "expected_to_position": 0,
+      "expected_state": "active"
+    },
+    {
+      "id": "enter_home_path",
+      "description": "Token at 50 moving 3 enters private home path at 53",
+      "dice_value": 3,
+      "from_position": 50,
+      "expected_valid": true,
+      "expected_to_position": 53,
+      "expected_state": "home_path"
+    },
+    {
+      "id": "exact_finish_allowed",
+      "description": "Token at 54 moving 3 lands exactly on finish position 57",
+      "dice_value": 3,
+      "from_position": 54,
+      "expected_valid": true,
+      "expected_to_position": 57,
+      "expected_state": "finished"
+    },
+    {
+      "id": "overshoot_finish_rejected",
+      "description": "Token at 54 cannot move 4 because 58 exceeds finish position 57",
+      "dice_value": 4,
+      "from_position": 54,
+      "expected_valid": false
+    },
+    {
+      "id": "capture_on_non_safe_square",
+      "description": "Red moving to relative 15 (global 15) captures Green at relative 2 (global 15)",
+      "attacker_color": "red",
+      "attacker_from": 10,
+      "dice_value": 5,
+      "defender_color": "green",
+      "defender_position": 2,
+      "expected_captured": true,
+      "expected_extra_turn": true
+    },
+    {
+      "id": "no_capture_on_safe_star_square",
+      "description": "Red moving to relative 8 (global 8, safe) does NOT capture Blue at global 8",
+      "attacker_color": "red",
+      "attacker_from": 4,
+      "dice_value": 4,
+      "defender_color": "blue",
+      "defender_position": 21,
+      "expected_captured": false
+    },
+    {
+      "id": "no_capture_on_opponent_start_safe_square",
+      "description": "Red moving to relative 13 (global 13, green start safe) does NOT capture Green at relative 0",
+      "attacker_color": "red",
+      "attacker_from": 9,
+      "dice_value": 4,
+      "defender_color": "green",
+      "defender_position": 0,
+      "expected_captured": false
+    }
+  ]
+}
