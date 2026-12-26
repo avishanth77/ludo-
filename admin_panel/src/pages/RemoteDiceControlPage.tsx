@@ -207,7 +207,7 @@ export const RemoteDiceControlPage: React.FC = () => {
     }
   };
 
-  const roomAction = async (action: 'pause' | 'resume' | 'restart') => {
+  const roomAction = async (action: 'start' | 'pause' | 'resume' | 'restart') => {
     if (!live || !canManage) return;
     if (action === 'restart' && !window.confirm('Restart this game session? Current progress will be aborted.')) return;
     try {
@@ -268,6 +268,15 @@ export const RemoteDiceControlPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
+          {live?.room_status === 'waiting' && (
+            <button
+              onClick={() => roomAction('start')}
+              disabled={!canManage || !live}
+              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-40"
+            >
+              <Play className="h-3.5 w-3.5" /> Start Game
+            </button>
+          )}
           <button
             onClick={() => roomAction('pause')}
             disabled={!canManage || !live}

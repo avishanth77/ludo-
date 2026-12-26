@@ -230,6 +230,9 @@ export const PlayLudoPage: React.FC = () => {
           setOnlineSessionId(msg.payload.session_id || '');
           setOnlineRoomControlled(Boolean(msg.payload.is_controlled));
           setStatus(msg.payload.is_controlled ? 'Connected to CONTROLLED room!' : 'Connected to Fair Play room!');
+        } else if (msg.event === 'game.started' || msg.event === 'room.updated') {
+          setStatus('Game started! Roll the dice!');
+          socket.send(JSON.stringify({ event: 'state.sync_request', payload: { last_seen_seq: msg.seq } }));
         } else if (msg.event === 'dice.rolled') {
           setStatus(`Rolled ${msg.payload.value}!`);
           setValidMoves(msg.payload.valid_token_indices || []);

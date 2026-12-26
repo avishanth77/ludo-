@@ -479,6 +479,77 @@ async def toggle_remote_control(
     return {"room_id": str(room.id), "remote_control_enabled": room.remote_control_enabled}
 
 
+@router.post("/rooms/{room_id}/start")
+async def start_room_as_admin(
+    room_id: UUID,
+    request: Request,
+    principal: Annotated[AdminPrincipal, Depends(require_admin_permissions("rooms:manage"))],
+    db: AsyncSession = Depends(get_db_session),
+) -> dict:
+    room = await db.scalar(select(GameRoom).where(GameRoom.id == room_id))
+    if room is None:
+        raise ProblemError(status=404, title="Not Found", detail="Room not found.")
+    if room.status != "waiting":
+        raise ProblemError(status=409, title="Conflict", detail=f"Room is already {room.status}.")
+    players = (
+        await db.execute(
+            select(GamePlayer).where(GamePlayer.room_id == room.id).order_by(GamePlayer.seat_index)
+        )
+    ).scalars().all()
+    if len(players) < 2:
+        raise ProblemError(status=409, title="Conflict", detail="At least 2 players must join before starting.")
+
+    prev_count = await db.scalar(
+        select(func.count(GameSession.id)).where(GameSession.room_id == room.id)
+    )
+    new_sess = GameSession(
+        room_id=room.id,
+        session_number=(prev_count or 0) + 1,
+        status="active",
+        current_turn_player_id=players[0].id,
+        current_turn_number=1,
+        turn_phase="awaiting_roll",
+    )
+    db.add(new_sess)
+    await db.flush()
+    for p in players:
+        for idx in range(TOKENS_PER_PLAYER):
+            db.add(
+                PlayerToken(
+                    session_id=new_sess.id,
+                    player_id=p.id,
+                    token_index=idx,
+                    state="home_base",
+                    position=HOME_BASE_POSITION,
+                    is_safe=True,
+                )
+            )
+    room.status = "in_progress"
+    await record_audit(
+        db,
+        actor_type="admin",
+        actor_id=principal.admin.id,
+        action="game.started_by_admin",
+        entity_type="game_session",
+        entity_id=str(new_sess.id),
+        room_id=room.id,
+        ip_address=request.client.host if request.client else None,
+    )
+    await db.commit()
+
+    from app.interfaces.ws_manager import build_event_envelope, ws_manager
+
+    env = build_event_envelope(
+        event="game.started",
+        payload={"room_id": str(room.id), "session_id": str(new_sess.id)},
+        room_id=str(room.id),
+        session_id=str(new_sess.id),
+    )
+    await ws_manager.broadcast_to_room_players(room.room_code, env)
+    await ws_manager.broadcast_to_room_admins(str(room.id), env)
+    return {"room_id": str(room.id), "session_id": str(new_sess.id), "status": room.status}
+
+
 @router.post("/rooms/{room_id}/pause")
 async def pause_room(
     room_id: UUID,
