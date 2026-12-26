@@ -121,9 +121,10 @@ async def create_and_start_local_controlled_room(
     db.add(room)
     await db.flush()
 
+    seat_colors = ("red", "yellow") if body.max_players == 2 else COLORS
     players: list[GamePlayer] = []
     for idx in range(body.max_players):
-        color = COLORS[idx]
+        color = seat_colors[idx]
         pl = GamePlayer(
             room_id=room.id,
             user_id=user.id if idx == 0 else None,
@@ -245,7 +246,8 @@ async def join_room(
     used_seats = {p.seat_index for p in players}
     next_seat = next(i for i in range(4) if i not in used_seats)
     used_colors = {p.color for p in players}
-    next_color = next(c for c in COLORS if c not in used_colors)
+    preferred_colors = ("red", "yellow") if room.max_players == 2 else COLORS
+    next_color = next(c for c in preferred_colors if c not in used_colors)
 
     new_player = GamePlayer(
         room_id=room.id,

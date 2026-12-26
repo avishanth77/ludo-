@@ -63,7 +63,8 @@ export interface GameSnapshot {
 }
 
 export function createInitialGame(playerCount: number, vsComputer: boolean): GameSnapshot {
-  const activeColors = COLORS.slice(0, playerCount);
+  const activeColors: PlayerColor[] =
+    playerCount === 2 ? ['red', 'yellow'] : COLORS.slice(0, playerCount);
   const players: PlayerObj[] = activeColors.map((color, idx) => ({
     id: `p-${idx}`,
     name: idx === 0 ? 'Red (You)' : vsComputer ? `AI ${color.toUpperCase()}` : color.toUpperCase(),
