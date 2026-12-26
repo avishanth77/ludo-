@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
+from app.core.rate_limit import apply_rate_limit
 from app.interfaces.routers import admin, auth, rooms, ws
 
 
@@ -33,7 +34,11 @@ def create_app() -> FastAPI:
     async def request_context_and_security_headers(request: Request, call_next):
         req_id = request.headers.get("X-Request-ID") or str(uuid4())
         request.state.request_id = req_id
-        response = await call_next(request)
+        response = await apply_rate_limit(
+            request,
+            call_next,
+            enabled=settings.rate_limit_enabled,
+        )
         response.headers["X-Request-ID"] = req_id
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.0] — 2026-12-26 (Phase 6)
+### Added
+- Implemented sliding-window rate limiting middleware (`backend/app/core/rate_limit.py`) with per-route limits and RFC-compliant `RateLimit-*` / `Retry-After` headers.
+- Wired rate limiting into `backend/app/main.py` respecting `RATE_LIMIT_ENABLED`.
+- Added OWASP security test suite (`tests/integration/test_phase6_security.py`) verifying headers, mass-assignment rejection, `alg=none` & expired JWT rejection, login rate limiting, secret-free audit logs, and cross-room access denial (`19/19` pytest passing).
+
 ## [0.5.0] — 2026-12-26 (Phase 5)
 ### Added
 - Built complete React + Vite + Tailwind CSS + TypeScript SaaS admin panel (`admin_panel/`) with 3-layer CSS tokens, auth context, REST API client, live SVG Ludo board preview, and all 11 required pages.
