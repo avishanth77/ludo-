@@ -106,6 +106,21 @@ function getTokenCell(color: PlayerColor, tokenIdx: number, pos: number): [numbe
   return BASE_SPOTS[color][tokenIdx];
 }
 
+function stackOffset(index: number, total: number): [number, number, number] {
+  if (total <= 1) return [0, 0, 1];
+  if (total === 2) {
+    return index === 0 ? [-7, 0, 0.72] : [7, 0, 0.72];
+  }
+  if (total === 3) {
+    const pts: [number, number][] = [[0, -6.5], [-7, 5.5], [7, 5.5]];
+    return [pts[index][0], pts[index][1], 0.66];
+  }
+  const col = index % 2;
+  const row = Math.floor(index / 2);
+  const spread = total <= 4 ? 6.5 : 5.5;
+  return [(col === 0 ? -spread : spread), (row === 0 ? -spread : spread), total <= 4 ? 0.62 : 0.54];
+}
+
 /** Crisp classic Ludo pawn-shaped token SVG */
 const PawnToken: React.FC<{
   cx: number;
@@ -113,13 +128,16 @@ const PawnToken: React.FC<{
   color: PlayerColor;
   movable: boolean;
   hopping?: boolean;
+  scale?: number;
   onClick: () => void;
-}> = ({ cx, cy, color, movable, hopping = false, onClick }) => (
+}> = ({ cx, cy, color, movable, hopping = false, scale = 1, onClick }) => (
   <g
     onClick={onClick}
     style={{
       cursor: movable ? 'pointer' : 'default',
-      transform: hopping ? 'translateY(-6px) scale(1.12)' : 'translateY(0) scale(1)',
+      transform: hopping
+        ? `translateY(-6px) scale(${(scale * 1.12).toFixed(2)})`
+        : `translateY(0) scale(${scale.toFixed(2)})`,
       transformOrigin: `${cx}px ${cy}px`,
       transition: 'transform 140ms cubic-bezier(0.22, 1, 0.36, 1)',
     }}
@@ -788,35 +806,71 @@ export const PlayLudoPage: React.FC = () => {
                 );
               })}
 
-              {/* Pawn-Shaped Tokens */}
-              {displayPlayers.map((p) => {
-                const isActiveTurn =
-                  mode === 'online' ? onlineState?.current_turn_player_id === p.id : currentPlayer?.id === p.id;
-                return p.tokens.map((t) => {
-                  const isHopping =
-                    hoppingPos?.playerId === p.id && hoppingPos?.tokenIndex === t.token_index;
-                  const displayPos = isHopping ? hoppingPos.pos : t.position;
-                  const [gx, gy] = getTokenCell(p.color, t.token_index, displayPos);
-                  const cx = gx * CELL + CELL / 2;
-                  const cy = gy * CELL + CELL / 2;
-                  const movable = isActiveTurn && validMoves.includes(t.token_index);
-                  return (
-                    <PawnToken
-                      key={`${p.id}-${t.token_index}`}
-                      cx={cx}
-                      cy={cy}
-                      color={p.color}
-                      movable={movable}
-                      hopping={isHopping}
-                      onClick={() => {
-                        if (!movable) return;
-                        if (mode === 'local') handleLocalMove(t.token_index);
-                        else moveOnline(t.token_index);
-                      }}
-                    />
-                  );
+              {/* Pawn-Shaped Tokens (auto-separated when multiple coins share a square) */}
+              {(() => {
+                type DrawItem = {
+                  key: string;
+                  playerId: string;
+                  color: PlayerColor;
+                  tokenIndex: number;
+                  gx: number;
+                  gy: number;
+                  isHopping: boolean;
+                  movable: boolean;
+                };
+                const groups = new Map<string, DrawItem[]>();
+                for (const p of displayPlayers) {
+                  const isActiveTurn =
+                    mode === 'online'
+                      ? onlineState?.current_turn_player_id === p.id
+                      : currentPlayer?.id === p.id;
+                  for (const t of p.tokens) {
+                    const isHopping =
+                      hoppingPos?.playerId === p.id && hoppingPos?.tokenIndex === t.token_index;
+                    const displayPos = isHopping ? hoppingPos.pos : t.position;
+                    const [gx, gy] = getTokenCell(p.color, t.token_index, displayPos);
+                    const cellKey = `${gx.toFixed(1)},${gy.toFixed(1)}`;
+                    const item: DrawItem = {
+                      key: `${p.id}-${t.token_index}`,
+                      playerId: p.id,
+                      color: p.color,
+                      tokenIndex: t.token_index,
+                      gx,
+                      gy,
+                      isHopping,
+                      movable: isActiveTurn && validMoves.includes(t.token_index),
+                    };
+                    const arr = groups.get(cellKey);
+                    if (arr) arr.push(item);
+                    else groups.set(cellKey, [item]);
+                  }
+                }
+                const nodes: React.ReactNode[] = [];
+                groups.forEach((items) => {
+                  items.forEach((item, i) => {
+                    const [ox, oy, sc] = stackOffset(i, items.length);
+                    const cx = item.gx * CELL + CELL / 2 + ox;
+                    const cy = item.gy * CELL + CELL / 2 + oy;
+                    nodes.push(
+                      <PawnToken
+                        key={item.key}
+                        cx={cx}
+                        cy={cy}
+                        color={item.color}
+                        movable={item.movable}
+                        hopping={item.isHopping}
+                        scale={sc}
+                        onClick={() => {
+                          if (!item.movable) return;
+                          if (mode === 'local') handleLocalMove(item.tokenIndex);
+                          else moveOnline(item.tokenIndex);
+                        }}
+                      />,
+                    );
+                  });
                 });
-              })}
+                return nodes;
+              })()}
             </svg>
           </div>
 

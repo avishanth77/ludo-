@@ -142,22 +142,55 @@ export const LiveLudoBoard: React.FC<{
         )),
       )}
 
-      {/* Live Tokens */}
-      {players.map((p) => {
-        const isTurn = p.id === currentTurnPlayerId;
-        return p.tokens.map((t) => {
-          const [gx, gy] = tokenCell(p.color, t.token_index, t.position);
-          const cx = gx * CELL + CELL / 2;
-          const cy = gy * CELL + CELL / 2;
-          return (
-            <g key={`${p.id}-${t.token_index}`}>
-              {isTurn && <circle cx={cx} cy={cy} r={CELL * 0.56} fill="none" stroke="#FFFFFF" strokeWidth={2.5} />}
-              <circle cx={cx} cy={cy} r={CELL * 0.4} fill={HEX[p.color]} stroke="#0F172A" strokeWidth={1.8} />
-              <circle cx={cx - 2} cy={cy - 2} r={CELL * 0.13} fill="#FFFFFF" opacity={0.55} />
-            </g>
-          );
+      {/* Live Tokens (auto-separated when multiple coins share a square) */}
+      {(() => {
+        const groups = new Map<string, { key: string; color: LudoColor; gx: number; gy: number; isTurn: boolean }[]>();
+        for (const p of players) {
+          const isTurn = p.id === currentTurnPlayerId;
+          for (const t of p.tokens) {
+            const [gx, gy] = tokenCell(p.color, t.token_index, t.position);
+            const cellKey = `${gx.toFixed(1)},${gy.toFixed(1)}`;
+            const entry = { key: `${p.id}-${t.token_index}`, color: p.color, gx, gy, isTurn };
+            const arr = groups.get(cellKey);
+            if (arr) arr.push(entry);
+            else groups.set(cellKey, [entry]);
+          }
+        }
+        const nodes: React.ReactNode[] = [];
+        groups.forEach((items) => {
+          const total = items.length;
+          items.forEach((item, idx) => {
+            let ox = 0;
+            let oy = 0;
+            let r = CELL * 0.4;
+            if (total === 2) {
+              ox = idx === 0 ? -5.5 : 5.5;
+              r = CELL * 0.28;
+            } else if (total === 3) {
+              const pts: [number, number][] = [[0, -5], [-5.5, 4.5], [5.5, 4.5]];
+              ox = pts[idx][0];
+              oy = pts[idx][1];
+              r = CELL * 0.24;
+            } else if (total >= 4) {
+              const col = idx % 2;
+              const row = Math.floor(idx / 2);
+              ox = col === 0 ? -5 : 5;
+              oy = row === 0 ? -5 : 5;
+              r = CELL * 0.22;
+            }
+            const cx = item.gx * CELL + CELL / 2 + ox;
+            const cy = item.gy * CELL + CELL / 2 + oy;
+            nodes.push(
+              <g key={item.key}>
+                {item.isTurn && <circle cx={cx} cy={cy} r={r + 2.5} fill="none" stroke="#FFFFFF" strokeWidth={2} />}
+                <circle cx={cx} cy={cy} r={r} fill={HEX[item.color]} stroke="#0F172A" strokeWidth={1.5} />
+                <circle cx={cx - r * 0.25} cy={cy - r * 0.25} r={r * 0.28} fill="#FFFFFF" opacity={0.55} />
+              </g>,
+            );
+          });
         });
-      })}
+        return nodes;
+      })()}
     </svg>
   );
 };
