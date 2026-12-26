@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.0] — 2026-12-26 (Phase 4)
+### Added
+- Built `ConnectionManager` (`backend/app/interfaces/ws_manager.py`) with isolated player/admin event projections (admin-only provenance stripped from player events).
+- Built authenticated WebSocket endpoints (`/ws/rooms/{room_code}`, `/ws/admin/rooms/{room_id}`, `/ws/admin/dashboard`) in `backend/app/interfaces/routers/ws.py` with `4401` close on invalid auth, live dice/move broadcasting, admin dice command/toggle events, and `state.sync_request` reconnection recovery.
+- Added `tests/integration/test_phase4_ws.py` (`16/16` total pytest tests passing).
+
 ## [0.3.0] — 2026-12-26 (Phase 3)
 ### Added
 - Implemented Argon2id password hashing, isolated player/admin JWTs, refresh token rotation with reuse revocation, and RBAC dependencies (`backend/app/core/security.py`, `backend/app/interfaces/deps.py`).

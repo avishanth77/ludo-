@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
-from app.interfaces.routers import admin, auth, rooms
+from app.interfaces.routers import admin, auth, rooms, ws
 
 
 def create_app() -> FastAPI:
@@ -50,6 +50,7 @@ def create_app() -> FastAPI:
     app.include_router(auth.router, prefix=prefix)
     app.include_router(rooms.router, prefix=prefix)
     app.include_router(admin.router, prefix=prefix)
+    app.include_router(ws.router)
     return app
 
 
