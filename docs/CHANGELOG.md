@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0] — 2026-12-26 (Phase 3)
+### Added
+- Implemented Argon2id password hashing, isolated player/admin JWTs, refresh token rotation with reuse revocation, and RBAC dependencies (`backend/app/core/security.py`, `backend/app/interfaces/deps.py`).
+- Added RFC 9457 Problem Details error handling (`backend/app/core/errors.py`) and security headers middleware (`backend/app/main.py`).
+- Implemented authoritative game service (`backend/app/application/game_service.py`) with atomic single-use remote dice command consumption, hard Fair Play Mode guard, CSPRNG fallback, and audit logging.
+- Implemented all REST routers (`auth.py`, `rooms.py`, `admin.py`) and verified with `tests/integration/test_phase3_api.py` (`14/14` total pytest tests passing).
+
 ## [0.2.0] — 2026-12-26 (Phase 2)
 ### Added
 - Added canonical shared Ludo rule vectors (`tests/shared_vectors/ludo_rules.json`).
