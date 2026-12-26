@@ -20,6 +20,7 @@ import {
   getAccessToken,
   LiveRoomState,
   RoomItem,
+  safeUUID,
   WS_BASE,
 } from '../shared/api';
 import { useAuth } from '../shared/AuthContext';
@@ -156,7 +157,7 @@ export const RemoteDiceControlPage: React.FC = () => {
     try {
       await apiRequest(`/admin/rooms/${live.room_id}/dice-commands`, {
         method: 'POST',
-        headers: { 'Idempotency-Key': `admin-${crypto.randomUUID()}` },
+        headers: { 'Idempotency-Key': `admin-${safeUUID()}` },
         body: JSON.stringify({
           target_player_id: selectedPlayerId,
           value: selectedDice,
@@ -179,7 +180,7 @@ export const RemoteDiceControlPage: React.FC = () => {
     try {
       await apiRequest(`/admin/rooms/${live.room_id}/dice-commands/sequence`, {
         method: 'POST',
-        headers: { 'Idempotency-Key': `seq-${crypto.randomUUID()}` },
+        headers: { 'Idempotency-Key': `seq-${safeUUID()}` },
         body: JSON.stringify({
           target_player_id: selectedPlayerId,
           values: sequence,

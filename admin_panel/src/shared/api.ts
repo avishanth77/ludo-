@@ -2,6 +2,17 @@ const DEFAULT_HOST = typeof window !== 'undefined' ? window.location.hostname : 
 export const API_BASE = import.meta.env.VITE_API_BASE_URL || `http://${DEFAULT_HOST}:8000/api/v1`;
 export const WS_BASE = import.meta.env.VITE_WS_BASE_URL || `ws://${DEFAULT_HOST}:8000`;
 
+export function safeUUID(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
 const TOKEN_KEY = 'ludo_admin_access_token';
 
 export function getAccessToken(): string | null {

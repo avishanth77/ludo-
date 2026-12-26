@@ -12,7 +12,7 @@ import {
   PlayerObj,
   toGlobalSquare,
 } from './ludoEngine';
-import { API_BASE, WS_BASE } from '../shared/api';
+import { API_BASE, safeUUID, WS_BASE } from '../shared/api';
 
 const HEX: Record<PlayerColor, string> = {
   red: '#DC2626',
@@ -270,7 +270,7 @@ export const PlayLudoPage: React.FC = () => {
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
     setOnlineError('');
     playTone(520, soundOn);
-    ws.send(JSON.stringify({ event: 'dice.roll', payload: { idempotency_key: crypto.randomUUID() } }));
+    ws.send(JSON.stringify({ event: 'dice.roll', payload: { idempotency_key: safeUUID() } }));
   };
 
   const myOnlinePlayer = mode === 'online'
