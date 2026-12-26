@@ -1,10 +1,25 @@
-# Next Steps
+# Next Steps (Post Phase 7)
 
-1. Complete Phase 1 schema verification and commit Git checkpoint (`phase-1: setup, database schema, and docs`).
-2. Proceed to **Phase 2**:
-   - Create shared Ludo rule test vectors (`tests/shared_vectors/ludo_rules.json`).
-   - Implement the pure Python Ludo engine (`backend/app/domain/ludo_engine/`) and pass unit tests.
-   - Implement the mirrored pure Dart Ludo engine, Flame board, and all 12 mobile screen scaffolds (`mobile_app/`).
-3. When convenient locally:
-   - Start Docker Desktop to run live PostgreSQL 16 / Redis 7 migrations and integration tests.
-   - Install Flutter SDK to run `flutter analyze` and `flutter test` on `mobile_app/`.
+All 7 development phases are implemented and committed. To run the complete live stack end-to-end on this workstation:
+
+1. **Start Docker Desktop** and launch PostgreSQL 16, Redis 7, FastAPI, and Admin Panel:
+   ```bash
+   cp .env.example .env
+   # Set strong JWT keys and SEED_ADMIN_* values in .env
+   docker compose up -d --build
+   docker compose exec backend alembic -c /database/alembic.ini upgrade head
+   docker compose exec backend python /database/seeds/seed.py
+   ```
+2. **Install Flutter SDK** to run mobile tests and build Android APKs:
+   ```bash
+   cd mobile_app
+   flutter pub get
+   flutter analyze
+   flutter test
+   flutter build apk --debug
+   ```
+3. **Run Playwright E2E** against the live admin panel:
+   ```bash
+   npx playwright test tests/e2e/admin_panel.spec.ts
+   ```
+4. **Before public production launch:** Enable TLS (`HTTPS`/`WSS`), configure Redis-backed rate limiting & WS pub/sub for multi-replica deployments, and complete a macOS/Xcode build for iOS `.ipa`.

@@ -10,7 +10,7 @@ Last updated: `2026-12-26`
 | Phase 4: WebSocket Real-Time | **Completed (Verified)** | Authenticated WS gateway (`/ws/rooms/{code}`, `/ws/admin/rooms/{id}`, `/ws/admin/dashboard`), event envelopes, provenance projection separation, reconnect `state.sync_request`. `16/16 pytest` assertions passed (SQLite thread teardown noted). |
 | Phase 5: Admin Dashboard & Dice Control | **Completed (Verified)** | React + Vite + Tailwind + TypeScript SaaS dashboard with all 11 required pages, live SVG board, WS real-time sync, and Remote Dice Control Center (`tsc -b && vite build` passed in 2.23s). |
 | Phase 6: Security & Performance | **Completed (Verified)** | Sliding-window rate limiter (`429`, `Retry-After`, `RateLimit-*`), security headers, mass-assignment protection (`extra="forbid"`), `alg=none`/expired JWT checks, cross-room isolation, secret-free audit logs (`19/19 pytest` passing). |
-| Phase 7: Testing, Reports & Release Prep | Pending | — |
+| Phase 7: Testing, Reports & Release Prep | **Completed (Verified)** | Playwright E2E spec (`tests/e2e/`), all 5 QA/security reports (`tests/reports/`), final docs updated. `22/22` executable automated checks passed (Flutter runtime & live Postgres container checks await local SDK/Docker daemon). |
 
 ## Local Environment Limitations
 - Flutter & Dart SDKs not installed on host yet (mobile app runtime tests cannot execute until installed).

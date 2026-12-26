@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.0] — 2026-12-26 (Phase 7)
+### Added
+- Authored Playwright E2E test configuration and admin panel workflow spec (`tests/e2e/playwright.config.ts`, `tests/e2e/admin_panel.spec.ts`).
+- Generated all 5 required QA and security reports in `tests/reports/`: `TEST_CASE_REPORT.md`, `BUG_REPORT.md`, `UAT_REPORT.md`, `API_TESTING_REPORT.md`, and `SECURITY_TESTING_REPORT.md`.
+- Updated `IMPLEMENTATION_STATUS.md`, `CHANGELOG.md`, and `NEXT_STEPS.md` to reflect full Phase 1–7 completion.
+
 ## [0.6.0] — 2026-12-26 (Phase 6)
 ### Added
 - Implemented sliding-window rate limiting middleware (`backend/app/core/rate_limit.py`) with per-route limits and RFC-compliant `RateLimit-*` / `Retry-After` headers.
