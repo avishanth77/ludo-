@@ -26,6 +26,14 @@ import {
 } from './ludoEngine';
 import { API_BASE, safeUUID, WS_BASE } from '../shared/api';
 import { DiceFace } from './DiceFace';
+import {
+  playCapture,
+  playCoinHop,
+  playCoinUnlock,
+  playDiceRoll,
+  playHome,
+  playWin,
+} from './sounds';
 
 const HEX: Record<PlayerColor, string> = {
   red: '#E11D2E',
@@ -98,40 +106,31 @@ function getTokenCell(color: PlayerColor, tokenIdx: number, pos: number): [numbe
   return BASE_SPOTS[color][tokenIdx];
 }
 
-function playTone(freq: number, enabled: boolean) {
-  if (!enabled || typeof window === 'undefined') return;
-  try {
-    const ctx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = freq;
-    gain.gain.value = 0.08;
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.09);
-  } catch {
-    // ignore audio restrictions
-  }
-}
-
 /** Crisp classic Ludo pawn-shaped token SVG */
 const PawnToken: React.FC<{
   cx: number;
   cy: number;
   color: PlayerColor;
   movable: boolean;
+  hopping?: boolean;
   onClick: () => void;
-}> = ({ cx, cy, color, movable, onClick }) => (
-  <g onClick={onClick} style={{ cursor: movable ? 'pointer' : 'default' }}>
+}> = ({ cx, cy, color, movable, hopping = false, onClick }) => (
+  <g
+    onClick={onClick}
+    style={{
+      cursor: movable ? 'pointer' : 'default',
+      transform: hopping ? 'translateY(-6px) scale(1.12)' : 'translateY(0) scale(1)',
+      transformOrigin: `${cx}px ${cy}px`,
+      transition: 'transform 140ms cubic-bezier(0.22, 1, 0.36, 1)',
+    }}
+  >
     {movable && (
       <circle cx={cx} cy={cy} r={CELL * 0.56} fill="none" stroke="#FEF08A" strokeWidth={3}>
         <animate attributeName="r" values={`${CELL * 0.44};${CELL * 0.62};${CELL * 0.44}`} dur="0.85s" repeatCount="indefinite" />
       </circle>
     )}
     {/* Soft drop shadow */}
-    <ellipse cx={cx} cy={cy + 9} rx={8} ry={3.5} fill="rgba(0,0,0,0.3)" />
+    <ellipse cx={cx} cy={cy + 9} rx={hopping ? 6 : 8} ry={hopping ? 2.5 : 3.5} fill="rgba(0,0,0,0.32)" />
     {/* Pawn body */}
     <path
       d={`M ${cx - 8} ${cy + 8} Q ${cx - 6} ${cy - 2} ${cx} ${cy - 7} Q ${cx + 6} ${cy - 2} ${cx + 8} ${cy + 8} Z`}
@@ -141,7 +140,7 @@ const PawnToken: React.FC<{
     />
     {/* Pawn head */}
     <circle cx={cx} cy={cy - 9} r={5.6} fill={HEX[color]} stroke="#0F172A" strokeWidth={1.6} />
-    <circle cx={cx - 1.8} cy={cy - 10.8} r={1.8} fill="#FFFFFF" opacity={0.7} />
+    <circle cx={cx - 1.8} cy={cy - 10.8} r={1.8} fill="#FFFFFF" opacity={0.75} />
   </g>
 );
 
@@ -150,7 +149,9 @@ export const PlayLudoPage: React.FC = () => {
   const [playerCount, setPlayerCount] = useState<number>(4);
   const [vsComputer, setVsComputer] = useState<boolean>(true);
   const [soundOn, setSoundOn] = useState<boolean>(true);
-  const [chatOpen, setChatOpen] = useState<boolean>(true);
+  const [chatOpen, setChatOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true,
+  );
   const [chatInput, setChatInput] = useState('');
   const [messages, setMessages] = useState<{ sender: string; text: string; time: string }[]>([]);
 
@@ -158,6 +159,8 @@ export const PlayLudoPage: React.FC = () => {
   const [validMoves, setValidMoves] = useState<number[]>([]);
   const [status, setStatus] = useState('Tap the glowing dice to roll!');
   const [rolling, setRolling] = useState(false);
+  const [tumbleFace, setTumbleFace] = useState<number>(1);
+  const [hoppingPos, setHoppingPos] = useState<{ playerId: string; tokenIndex: number; pos: number } | null>(null);
 
   // Online / Admin-Controlled room state
   const [onlineCode, setOnlineCode] = useState('');
@@ -198,29 +201,76 @@ export const PlayLudoPage: React.FC = () => {
     setMode('local');
   };
 
-  const handleLocalRoll = () => {
-    if (rolling || game.turnPhase !== 'awaiting_roll') return;
+  const runDiceTumble = (onDone: () => void) => {
     setRolling(true);
-    playTone(520, soundOn);
+    playDiceRoll(soundOn);
+    const interval = setInterval(() => {
+      setTumbleFace(Math.floor(Math.random() * 6) + 1);
+    }, 60);
     setTimeout(() => {
+      clearInterval(interval);
+      setRolling(false);
+      onDone();
+    }, 380);
+  };
+
+  const animateTokenHop = (
+    playerId: string,
+    tokenIndex: number,
+    fromPos: number,
+    toPos: number,
+    onDone: () => void,
+  ) => {
+    if (fromPos === HOME_BASE_POSITION || toPos <= fromPos) {
+      playCoinUnlock(soundOn);
+      onDone();
+      return;
+    }
+    const steps: number[] = [];
+    for (let p = fromPos + 1; p <= toPos; p++) steps.push(p);
+    let idx = 0;
+    const stepNext = () => {
+      if (idx >= steps.length) {
+        setHoppingPos(null);
+        onDone();
+        return;
+      }
+      setHoppingPos({ playerId, tokenIndex, pos: steps[idx] });
+      playCoinHop(soundOn, idx);
+      idx += 1;
+      setTimeout(stepNext, 155);
+    };
+    stepNext();
+  };
+
+  const handleLocalRoll = () => {
+    if (rolling || hoppingPos || game.turnPhase !== 'awaiting_roll') return;
+    runDiceTumble(() => {
       const dice = Math.floor(Math.random() * 6) + 1;
       const res = applyRollLocal(game, dice);
       setGame(res.next);
       setValidMoves(res.validMoves);
       setStatus(res.message);
       pushMsg('Game', res.message);
-      setRolling(false);
-    }, 320);
+    });
   };
 
   const handleLocalMove = (tokenIndex: number) => {
-    if (game.turnPhase !== 'awaiting_move' || !validMoves.includes(tokenIndex)) return;
-    const res = applyMoveLocal(game, tokenIndex);
-    setGame(res.next);
+    if (hoppingPos || game.turnPhase !== 'awaiting_move' || !validMoves.includes(tokenIndex)) return;
+    const cur = game.players[game.currentPlayerIndex];
+    const fromPos = cur.tokens[tokenIndex].position;
+    const dice = game.lastDiceValue ?? 0;
+    const toPos = fromPos === HOME_BASE_POSITION ? 0 : fromPos + dice;
     setValidMoves([]);
-    setStatus(res.message);
-    pushMsg('Game', res.message);
-    playTone(res.captured ? 780 : 420, soundOn);
+    animateTokenHop(cur.id, tokenIndex, fromPos, toPos, () => {
+      const res = applyMoveLocal(game, tokenIndex);
+      setGame(res.next);
+      setStatus(res.message);
+      pushMsg('Game', res.message);
+      if (res.next.turnPhase === 'finished') playWin(soundOn);
+      else if (res.captured) playCapture(soundOn);
+      else if (toPos === FINISH_POSITION) playHome(soundOn);
+    });
   };
 
   useEffect(() => {
@@ -278,7 +328,18 @@ export const PlayLudoPage: React.FC = () => {
         setOnlineError('');
         setValidMoves([]);
         pushMsg('Move', `Token #${msg.payload.token_index + 1} moved`);
-        socket.send(JSON.stringify({ event: 'state.sync_request', payload: { last_seen_seq: msg.seq } }));
+        animateTokenHop(
+          msg.payload.player_id,
+          msg.payload.token_index,
+          msg.payload.from_position,
+          msg.payload.to_position,
+          () => {
+            if (msg.payload.game_finished) playWin(soundOn);
+            else if (msg.payload.captured_tokens?.length) playCapture(soundOn);
+            else if (msg.payload.reached_home) playHome(soundOn);
+            socket.send(JSON.stringify({ event: 'state.sync_request', payload: { last_seen_seq: msg.seq } }));
+          },
+        );
       } else if (msg.event === 'error') {
         setOnlineError(msg.payload.message);
         setStatus(msg.payload.message);
@@ -371,10 +432,11 @@ export const PlayLudoPage: React.FC = () => {
   useEffect(() => () => { ws?.close(); }, [ws]);
 
   const rollOnline = () => {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    if (!ws || ws.readyState !== WebSocket.OPEN || rolling || hoppingPos) return;
     setOnlineError('');
-    playTone(520, soundOn);
-    ws.send(JSON.stringify({ event: 'dice.roll', payload: { idempotency_key: safeUUID() } }));
+    runDiceTumble(() => {
+      ws.send(JSON.stringify({ event: 'dice.roll', payload: { idempotency_key: safeUUID() } }));
+    });
   };
 
   const moveOnline = (tokenIndex: number) => {
@@ -438,7 +500,12 @@ export const PlayLudoPage: React.FC = () => {
           className="transition active:scale-90 disabled:cursor-default"
           aria-label={`Roll ${color} dice`}
         >
-          <DiceFace value={isTurn ? activeDice : 1} rolling={rolling && isTurn} active={isTurn && canRollNow} size={42} />
+          <DiceFace
+            value={rolling && isTurn ? tumbleFace : isTurn ? activeDice : 1}
+            rolling={rolling && isTurn}
+            active={isTurn && canRollNow}
+            size={42}
+          />
         </button>
       </div>
     );
@@ -718,7 +785,10 @@ export const PlayLudoPage: React.FC = () => {
                 const isActiveTurn =
                   mode === 'online' ? onlineState?.current_turn_player_id === p.id : currentPlayer?.id === p.id;
                 return p.tokens.map((t) => {
-                  const [gx, gy] = getTokenCell(p.color, t.token_index, t.position);
+                  const isHopping =
+                    hoppingPos?.playerId === p.id && hoppingPos?.tokenIndex === t.token_index;
+                  const displayPos = isHopping ? hoppingPos.pos : t.position;
+                  const [gx, gy] = getTokenCell(p.color, t.token_index, displayPos);
                   const cx = gx * CELL + CELL / 2;
                   const cy = gy * CELL + CELL / 2;
                   const movable = isActiveTurn && validMoves.includes(t.token_index);
@@ -729,6 +799,7 @@ export const PlayLudoPage: React.FC = () => {
                       cy={cy}
                       color={p.color}
                       movable={movable}
+                      hopping={isHopping}
                       onClick={() => {
                         if (!movable) return;
                         if (mode === 'local') handleLocalMove(t.token_index);
@@ -783,7 +854,7 @@ export const PlayLudoPage: React.FC = () => {
               className="transition active:scale-90 disabled:opacity-40"
               aria-label="Roll dice"
             >
-              <DiceFace value={activeDice} rolling={rolling} active={canRollNow} size={50} />
+              <DiceFace value={rolling ? tumbleFace : activeDice} rolling={rolling} active={canRollNow} size={50} />
             </button>
           )}
         </div>
