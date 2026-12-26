@@ -110,6 +110,8 @@ export const PlayLudoPage: React.FC = () => {
   const [validMoves, setValidMoves] = useState<number[]>([]);
   const [status, setStatus] = useState('Tap Roll Dice to start!');
   const [rolling, setRolling] = useState(false);
+  const [localControlEnabled, setLocalControlEnabled] = useState(false);
+  const [queuedLocalDice, setQueuedLocalDice] = useState<number | null>(null);
 
   // Online room state (optional — works with your Remote Dice Control Center!)
   const [onlineCode, setOnlineCode] = useState('');
@@ -141,7 +143,12 @@ export const PlayLudoPage: React.FC = () => {
     setRolling(true);
     playTone(520, soundOn);
     setTimeout(() => {
-      const dice = Math.floor(Math.random() * 6) + 1;
+      const dice = localControlEnabled && queuedLocalDice !== null
+        ? queuedLocalDice
+        : Math.floor(Math.random() * 6) + 1;
+      if (localControlEnabled && queuedLocalDice !== null) {
+        setQueuedLocalDice(null);
+      }
       const res = applyRollLocal(game, dice);
       setGame(res.next);
       setValidMoves(res.validMoves);
@@ -388,12 +395,28 @@ export const PlayLudoPage: React.FC = () => {
         >
           ← Menu
         </button>
-        {mode === 'online' && onlineRoomControlled && (
+        {((mode === 'online' && onlineRoomControlled) || (mode === 'local' && localControlEnabled)) && (
           <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/50 bg-amber-500/20 px-2.5 py-1 text-[10px] font-bold text-amber-300">
-            <Shield className="h-3 w-3" /> CONTROLLED ROOM
+            <Shield className="h-3 w-3" /> {mode === 'local' ? 'CONTROLLED (LOCAL)' : 'CONTROLLED ROOM'}
           </span>
         )}
         <div className="flex items-center gap-1">
+          {mode === 'local' && (
+            <button
+              onClick={() => {
+                setLocalControlEnabled((v) => !v);
+                setQueuedLocalDice(null);
+              }}
+              className={`rounded-lg border px-2 py-1.5 text-[10px] font-bold ${
+                localControlEnabled
+                  ? 'border-amber-500/60 bg-amber-500/20 text-amber-300'
+                  : 'border-slate-800 bg-slate-900 text-slate-400'
+              }`}
+              title="Toggle local dice control"
+            >
+              Dice Ctrl
+            </button>
+          )}
           <button onClick={() => setSoundOn(!soundOn)} className="rounded-lg border border-slate-800 bg-slate-900 p-1.5 text-slate-300" aria-label="Toggle sound">
             {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
           </button>
@@ -489,6 +512,31 @@ export const PlayLudoPage: React.FC = () => {
           })}
         </svg>
       </div>
+
+      {/* Local Dice Control Bar (only when toggled ON in Local Pass & Play) */}
+      {mode === 'local' && localControlEnabled && !isFinished && (
+        <div className="mb-2 w-full max-w-[420px] rounded-2xl border border-amber-500/40 bg-amber-500/10 p-2.5">
+          <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-amber-300">
+            <span>Next roll for {currentPlayer?.name}</span>
+            <span>{queuedLocalDice ? `Queued: ${queuedLocalDice}` : 'Random'}</span>
+          </div>
+          <div className="grid grid-cols-6 gap-1.5">
+            {[1, 2, 3, 4, 5, 6].map((val) => (
+              <button
+                key={`lc-${val}`}
+                onClick={() => setQueuedLocalDice(queuedLocalDice === val ? null : val)}
+                className={`rounded-lg py-1.5 text-sm font-extrabold tabular-nums transition ${
+                  queuedLocalDice === val
+                    ? 'bg-amber-500 text-slate-950 ring-2 ring-white'
+                    : 'border border-amber-500/40 bg-slate-950 text-amber-200 hover:bg-amber-500/20'
+                }`}
+              >
+                {val}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Bottom Controls */}
       <div className="w-full max-w-[420px] rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-xl">
