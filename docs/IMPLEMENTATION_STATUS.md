@@ -1,0 +1,17 @@
+# Implementation Status
+
+Last updated: `2026-12-26`
+
+| Phase | Status | Verification Notes |
+| --- | --- | --- |
+| Phase 1: Setup, DB Schema & Docs | **Completed (Verified)** | All 17 tables verified (PostgreSQL DDL compile + SQLite `upgrade head`, idempotent `seed.py` x2, `downgrade base`, 3/3 `pytest` passing). Live Postgres container migration awaits Docker Desktop engine startup. |
+| Phase 2: Ludo Engine & Flutter App | Pending | — |
+| Phase 3: Backend APIs & Auth | Pending | — |
+| Phase 4: WebSocket Real-Time | Pending | — |
+| Phase 5: Admin Dashboard & Dice Control | Pending | — |
+| Phase 6: Security & Performance | Pending | — |
+| Phase 7: Testing, Reports & Release Prep | Pending | — |
+
+## Local Environment Limitations
+- Flutter & Dart SDKs not installed on host yet (mobile app runtime tests cannot execute until installed).
+- Docker Desktop engine not running on host yet (live PostgreSQL 16 & Redis 7 container tests await engine startup).
