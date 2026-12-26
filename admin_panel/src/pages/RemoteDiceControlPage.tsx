@@ -166,7 +166,8 @@ export const RemoteDiceControlPage: React.FC = () => {
           reason: 'Admin panel single command',
         }),
       });
-      pushLog(`Queued dice value ${selectedDice}`);
+      const targetColor = live.players.find((p) => p.id === selectedPlayerId)?.color?.toUpperCase() || '';
+      pushLog(`Queued dice value ${selectedDice}${targetColor ? ` for ${targetColor}` : ''}`);
       await loadLive(live.room_id);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Failed to send command');
@@ -445,24 +446,33 @@ export const RemoteDiceControlPage: React.FC = () => {
               Pending Commands ({live?.pending_commands?.length ?? 0})
             </h2>
             <div className="mt-2 space-y-2 max-h-48 overflow-y-auto">
-              {(live?.pending_commands || []).map((cmd) => (
-                <div
-                  key={cmd.id}
-                  className="flex items-center justify-between rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs"
-                >
-                  <div>
-                    <span className="font-bold text-amber-300 tabular-nums">Force {cmd.forced_value}</span>
-                    <span className="ml-2 text-slate-400">#{cmd.sequence_order + 1}</span>
-                  </div>
-                  <button
-                    onClick={() => cancelCommand(cmd.id)}
-                    disabled={!canWrite}
-                    className="inline-flex items-center gap-1 text-rose-300 hover:text-rose-200 disabled:opacity-40"
+              {(live?.pending_commands || []).map((cmd) => {
+                const targetPlayer = live?.players.find((p) => p.id === cmd.target_player_id);
+                const colorClass = targetPlayer
+                  ? COLOR_BADGE[targetPlayer.color]
+                  : 'border-slate-600 bg-slate-800 text-slate-300';
+                return (
+                  <div
+                    key={cmd.id}
+                    className="flex items-center justify-between rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs"
                   >
-                    <XCircle className="h-3.5 w-3.5" /> Cancel
-                  </button>
-                </div>
-              ))}
+                    <div className="flex items-center gap-2">
+                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${colorClass}`}>
+                        {targetPlayer?.color || 'Unknown'}
+                      </span>
+                      <span className="font-bold text-amber-300 tabular-nums">Force {cmd.forced_value}</span>
+                      <span className="text-slate-400">#{cmd.sequence_order + 1}</span>
+                    </div>
+                    <button
+                      onClick={() => cancelCommand(cmd.id)}
+                      disabled={!canWrite}
+                      className="inline-flex items-center gap-1 text-rose-300 hover:text-rose-200 disabled:opacity-40"
+                    >
+                      <XCircle className="h-3.5 w-3.5" /> Cancel
+                    </button>
+                  </div>
+                );
+              })}
               {(live?.pending_commands || []).length === 0 && (
                 <p className="text-xs text-slate-500">No pending commands. Next roll falls back to CSPRNG.</p>
               )}
