@@ -64,8 +64,10 @@ async def _build_room_snapshot(
     *,
     include_admin_info: bool = False,
 ) -> dict:
+    room_id = room.id
+    await db.rollback()
     db.expire_all()
-    room = await db.scalar(select(GameRoom).where(GameRoom.id == room.id)) or room
+    room = await db.scalar(select(GameRoom).where(GameRoom.id == room_id)) or room
     players = (
         await db.execute(select(GamePlayer).where(GamePlayer.room_id == room.id))
     ).scalars().all()
@@ -139,23 +141,27 @@ async def ws_player_room(
     player.last_heartbeat_at = datetime.now(timezone.utc)
     await db.commit()
 
-    ws_manager.connect_player(room.room_code, user.id, websocket)
+    room_id = room.id
+    room_code_upper = room.room_code
+    player_id = player.id
+
+    ws_manager.connect_player(room_code_upper, user_id, websocket)
     snapshot = await _build_room_snapshot(db, room)
     await websocket.send_json(
         build_event_envelope(
             event="connection.ready",
             payload=snapshot,
-            room_id=str(room.id),
+            room_id=str(room_id),
             session_id=snapshot.get("session_id"),
             seq=snapshot.get("event_seq", 0),
         )
     )
     await ws_manager.broadcast_to_room_players(
-        room.room_code,
+        room_code_upper,
         build_event_envelope(
             event="player.connection_changed",
-            payload={"player_id": str(player.id), "is_connected": True},
-            room_id=str(room.id),
+            payload={"player_id": str(player_id), "is_connected": True},
+            room_id=str(room_id),
         ),
     )
 
@@ -168,23 +174,25 @@ async def ws_player_room(
             if event == "ping":
                 await websocket.send_json(build_event_envelope(event="pong", payload={}))
             elif event == "state.sync_request":
-                fresh_room = await db.scalar(select(GameRoom).where(GameRoom.id == room.id))
+                await db.rollback()
+                fresh_room = await db.scalar(select(GameRoom).where(GameRoom.id == room_id))
                 snap = await _build_room_snapshot(db, fresh_room)
                 await websocket.send_json(
                     build_event_envelope(
                         event="connection.ready",
                         payload=snap,
-                        room_id=str(room.id),
+                        room_id=str(room_id),
                         session_id=snap.get("session_id"),
                         seq=snap.get("event_seq", 0),
                     )
                 )
             elif event == "dice.roll":
+                await db.rollback()
                 db.expire_all()
                 idemp = str(payload.get("idempotency_key") or "").strip()
                 session_obj = await db.scalar(
                     select(GameSession)
-                    .where(GameSession.room_id == room.id, GameSession.status == "active")
+                    .where(GameSession.room_id == room_id, GameSession.status == "active")
                     .order_by(GameSession.session_number.desc())
                     .limit(1)
                 )
@@ -195,12 +203,12 @@ async def ws_player_room(
                     res = await execute_authoritative_roll(
                         db,
                         session_id=session_obj.id,
-                        actor_user_id=user.id,
+                        actor_user_id=user_id,
                         idempotency_key=idemp,
                     )
                     await ws_manager.broadcast_dice_roll(
-                        room_code=room.room_code,
-                        room_id=str(room.id),
+                        room_code=room_code_upper,
+                        room_id=str(room_id),
                         session_id=str(session_obj.id),
                         seq=res.get("event_seq", 0),
                         roll_result=res,
@@ -208,11 +216,12 @@ async def ws_player_room(
                 except ProblemError as exc:
                     await _send_error(websocket, exc.code, exc.detail)
             elif event == "token.move":
+                await db.rollback()
                 db.expire_all()
                 token_index = payload.get("token_index")
                 session_obj = await db.scalar(
                     select(GameSession)
-                    .where(GameSession.room_id == room.id, GameSession.status == "active")
+                    .where(GameSession.room_id == room_id, GameSession.status == "active")
                     .order_by(GameSession.session_number.desc())
                     .limit(1)
                 )
@@ -223,18 +232,18 @@ async def ws_player_room(
                     move_res = await execute_authoritative_move(
                         db,
                         session_id=session_obj.id,
-                        actor_user_id=user.id,
+                        actor_user_id=user_id,
                         token_index=token_index,
                     )
                     env = build_event_envelope(
                         event="token.moved",
                         payload=move_res,
-                        room_id=str(room.id),
+                        room_id=str(room_id),
                         session_id=str(session_obj.id),
                         seq=move_res.get("event_seq", 0),
                     )
-                    await ws_manager.broadcast_to_room_players(room.room_code, env)
-                    await ws_manager.broadcast_to_room_admins(str(room.id), env)
+                    await ws_manager.broadcast_to_room_players(room_code_upper, env)
+                    await ws_manager.broadcast_to_room_admins(str(room_id), env)
                 except ProblemError as exc:
                     await _send_error(websocket, exc.code, exc.detail)
             else:
@@ -242,18 +251,19 @@ async def ws_player_room(
     except WebSocketDisconnect:
         pass
     finally:
-        ws_manager.disconnect_player(room.room_code, user.id)
+        ws_manager.disconnect_player(room_code_upper, user_id)
         try:
-            pl_row = await db.scalar(select(GamePlayer).where(GamePlayer.id == player.id))
+            await db.rollback()
+            pl_row = await db.scalar(select(GamePlayer).where(GamePlayer.id == player_id))
             if pl_row is not None:
                 pl_row.is_connected = False
                 await db.commit()
             await ws_manager.broadcast_to_room_players(
-                room.room_code,
+                room_code_upper,
                 build_event_envelope(
                     event="player.connection_changed",
-                    payload={"player_id": str(player.id), "is_connected": False},
-                    room_id=str(room.id),
+                    payload={"player_id": str(player_id), "is_connected": False},
+                    room_id=str(room_id),
                 ),
             )
         except Exception:
@@ -284,13 +294,15 @@ async def ws_admin_room(
         await websocket.close(code=4403)
         return
 
-    ws_manager.connect_admin_room(str(room.id), websocket)
+    admin_id = admin.id
+    room_code_upper = room.room_code
+    ws_manager.connect_admin_room(str(room_id), websocket)
     snapshot = await _build_room_snapshot(db, room, include_admin_info=True)
     await websocket.send_json(
         build_event_envelope(
             event="connection.ready",
             payload=snapshot,
-            room_id=str(room.id),
+            room_id=str(room_id),
             session_id=snapshot.get("session_id"),
             seq=snapshot.get("event_seq", 0),
         )
@@ -305,16 +317,18 @@ async def ws_admin_room(
             if event == "ping":
                 await websocket.send_json(build_event_envelope(event="pong", payload={}))
             elif event == "dice.command.set":
+                await db.rollback()
+                db.expire_all()
                 if "dice_control:write" not in perms:
                     await _send_error(websocket, "FORBIDDEN", "Missing dice_control:write permission.")
                     continue
-                fresh_room = await db.scalar(select(GameRoom).where(GameRoom.id == room.id))
+                fresh_room = await db.scalar(select(GameRoom).where(GameRoom.id == room_id))
                 if fresh_room is None or fresh_room.mode != "controlled" or not fresh_room.remote_control_enabled:
                     await _send_error(websocket, "FAIR_PLAY_LOCKED", "Remote control unavailable for this room.")
                     continue
                 session_obj = await db.scalar(
                     select(GameSession)
-                    .where(GameSession.room_id == room.id, GameSession.status.in_(["active", "paused"]))
+                    .where(GameSession.room_id == room_id, GameSession.status.in_(["active", "paused"]))
                     .order_by(GameSession.session_number.desc())
                     .limit(1)
                 )
@@ -335,10 +349,10 @@ async def ws_admin_room(
                     or -1
                 )
                 cmd = DiceCommand(
-                    room_id=room.id,
+                    room_id=room_id,
                     session_id=session_obj.id,
                     target_player_id=UUID(target_id),
-                    admin_user_id=admin.id,
+                    admin_user_id=admin_id,
                     forced_value=value,
                     sequence_order=max_order + 1,
                     status="pending",
@@ -349,16 +363,16 @@ async def ws_admin_room(
                 await record_audit(
                     db,
                     actor_type="admin",
-                    actor_id=admin.id,
+                    actor_id=admin_id,
                     action="dice_command.created",
                     entity_type="dice_command",
                     entity_id=str(cmd.id),
-                    room_id=room.id,
+                    room_id=room_id,
                     payload={"target_player_id": target_id, "forced_value": value, "via": "websocket"},
                 )
                 await db.commit()
                 await ws_manager.broadcast_to_room_admins(
-                    str(room.id),
+                    str(room_id),
                     build_event_envelope(
                         event="dice.command.updated",
                         payload={
@@ -367,15 +381,17 @@ async def ws_admin_room(
                             "forced_value": value,
                             "status": "pending",
                         },
-                        room_id=str(room.id),
+                        room_id=str(room_id),
                         session_id=str(session_obj.id),
                     ),
                 )
             elif event == "room.control.toggle":
+                await db.rollback()
+                db.expire_all()
                 if "dice_control:write" not in perms:
                     await _send_error(websocket, "FORBIDDEN", "Missing dice_control:write permission.")
                     continue
-                fresh_room = await db.scalar(select(GameRoom).where(GameRoom.id == room.id))
+                fresh_room = await db.scalar(select(GameRoom).where(GameRoom.id == room_id))
                 if fresh_room is None or fresh_room.mode != "controlled":
                     await _send_error(websocket, "FAIR_PLAY_LOCKED", "Cannot toggle control in Fair Play rooms.")
                     continue
@@ -384,25 +400,25 @@ async def ws_admin_room(
                 await record_audit(
                     db,
                     actor_type="admin",
-                    actor_id=admin.id,
+                    actor_id=admin_id,
                     action="room.control_toggled",
                     entity_type="game_room",
-                    entity_id=str(room.id),
-                    room_id=room.id,
+                    entity_id=str(room_id),
+                    room_id=room_id,
                     payload={"enabled": enabled, "via": "websocket"},
                 )
                 await db.commit()
                 env = build_event_envelope(
                     event="room.updated",
-                    payload={"room_id": str(room.id), "remote_control_enabled": enabled},
-                    room_id=str(room.id),
+                    payload={"room_id": str(room_id), "remote_control_enabled": enabled},
+                    room_id=str(room_id),
                 )
-                await ws_manager.broadcast_to_room_admins(str(room.id), env)
-                await ws_manager.broadcast_to_room_players(room.room_code, env)
+                await ws_manager.broadcast_to_room_admins(str(room_id), env)
+                await ws_manager.broadcast_to_room_players(room_code_upper, env)
     except WebSocketDisconnect:
         pass
     finally:
-        ws_manager.disconnect_admin_room(str(room.id), websocket)
+        ws_manager.disconnect_admin_room(str(room_id), websocket)
 
 
 @router.websocket("/ws/admin/dashboard")
