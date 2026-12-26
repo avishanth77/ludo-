@@ -241,15 +241,19 @@ export const PlayLudoPage: React.FC = () => {
           setOnlineState(msg.payload);
           setOnlineSessionId(msg.payload.session_id || '');
           setOnlineRoomControlled(Boolean(msg.payload.is_controlled));
+          setOnlineError('');
           setStatus(msg.payload.is_controlled ? 'Connected to CONTROLLED room!' : 'Connected to Fair Play room!');
         } else if (msg.event === 'game.started' || msg.event === 'room.updated') {
+          setOnlineError('');
           setStatus('Game started! Roll the dice!');
           socket.send(JSON.stringify({ event: 'state.sync_request', payload: { last_seen_seq: msg.seq } }));
         } else if (msg.event === 'dice.rolled') {
+          setOnlineError('');
           setStatus(`Rolled ${msg.payload.value}!`);
           setValidMoves(msg.payload.valid_token_indices || []);
           socket.send(JSON.stringify({ event: 'state.sync_request', payload: { last_seen_seq: msg.seq } }));
         } else if (msg.event === 'token.moved') {
+          setOnlineError('');
           setValidMoves([]);
           socket.send(JSON.stringify({ event: 'state.sync_request', payload: { last_seen_seq: msg.seq } }));
         } else if (msg.event === 'error') {
@@ -524,7 +528,7 @@ export const PlayLudoPage: React.FC = () => {
             </div>
             <button
               onClick={mode === 'local' ? handleLocalRoll : rollOnline}
-              disabled={mode === 'local' ? (rolling || game.turnPhase !== 'awaiting_roll' || Boolean(currentPlayer?.isBot)) : !ws}
+              disabled={mode === 'local' ? (rolling || game.turnPhase !== 'awaiting_roll' || Boolean(currentPlayer?.isBot)) : (!ws || !isMyOnlineTurn || onlineState?.turn_phase !== 'awaiting_roll')}
               className={`flex min-w-[96px] flex-col items-center justify-center rounded-2xl bg-indigo-600 px-4 py-3 text-white shadow-lg transition hover:bg-indigo-500 active:scale-95 disabled:opacity-40 ${rolling ? 'animate-bounce' : ''}`}
             >
               <Dices className="h-6 w-6" />
