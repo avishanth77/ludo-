@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.0] — 2026-12-26 (Phase 5)
+### Added
+- Built complete React + Vite + Tailwind CSS + TypeScript SaaS admin panel (`admin_panel/`) with 3-layer CSS tokens, auth context, REST API client, live SVG Ludo board preview, and all 11 required pages.
+- Implemented the full **Remote Dice Control Center** (`RemoteDiceControlPage.tsx`) with room selector, WS live connection pill, Fair Play locked toggle, 4 color-coded player cards with turn badge, 6 clickable dice buttons, sequence queue builder, pending command cancel list, real-time activity feed, and pause/resume/restart controls.
+- Verified production build (`tsc -b && vite build`) passes cleanly in 2.23s.
+
 ## [0.4.0] — 2026-12-26 (Phase 4)
 ### Added
 - Built `ConnectionManager` (`backend/app/interfaces/ws_manager.py`) with isolated player/admin event projections (admin-only provenance stripped from player events).
