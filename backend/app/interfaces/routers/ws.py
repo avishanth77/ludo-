@@ -64,6 +64,8 @@ async def _build_room_snapshot(
     *,
     include_admin_info: bool = False,
 ) -> dict:
+    db.expire_all()
+    room = await db.scalar(select(GameRoom).where(GameRoom.id == room.id)) or room
     players = (
         await db.execute(select(GamePlayer).where(GamePlayer.room_id == room.id))
     ).scalars().all()
@@ -178,6 +180,7 @@ async def ws_player_room(
                     )
                 )
             elif event == "dice.roll":
+                db.expire_all()
                 idemp = str(payload.get("idempotency_key") or "").strip()
                 session_obj = await db.scalar(
                     select(GameSession)
@@ -205,6 +208,7 @@ async def ws_player_room(
                 except ProblemError as exc:
                     await _send_error(websocket, exc.code, exc.detail)
             elif event == "token.move":
+                db.expire_all()
                 token_index = payload.get("token_index")
                 session_obj = await db.scalar(
                     select(GameSession)
