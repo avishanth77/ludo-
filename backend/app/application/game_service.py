@@ -220,7 +220,19 @@ async def execute_authoritative_roll(
     acting_player = next((p for p in players if p.user_id == actor_user_id), None)
     if acting_player is None:
         raise ProblemError(status=403, title="Forbidden", detail="You are not a player in this room.")
-    if session_obj.current_turn_player_id != acting_player.id:
+    current_turn_player = next(
+        (p for p in players if p.id == session_obj.current_turn_player_id),
+        None,
+    )
+    # Allow the room host to roll on behalf of unlinked local pass-and-play seats in controlled mode
+    if (
+        current_turn_player is not None
+        and room.mode == "controlled"
+        and room.host_user_id == actor_user_id
+        and current_turn_player.user_id is None
+    ):
+        acting_player = current_turn_player
+    elif session_obj.current_turn_player_id != acting_player.id:
         raise ProblemError(status=409, title="Not Your Turn", detail="Wait for your turn to roll.")
 
     tokens = (
@@ -362,6 +374,17 @@ async def execute_authoritative_move(
     acting_player = next((p for p in players if p.user_id == actor_user_id), None)
     if acting_player is None:
         raise ProblemError(status=403, title="Forbidden", detail="You are not a player in this room.")
+    current_turn_player = next(
+        (p for p in players if p.id == session_obj.current_turn_player_id),
+        None,
+    )
+    if (
+        current_turn_player is not None
+        and room.mode == "controlled"
+        and room.host_user_id == actor_user_id
+        and current_turn_player.user_id is None
+    ):
+        acting_player = current_turn_player
 
     tokens = (
         await db.execute(select(PlayerToken).where(PlayerToken.session_id == session_obj.id))

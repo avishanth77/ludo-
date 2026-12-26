@@ -100,6 +100,71 @@ async def list_public_rooms(
     return [_to_room_response(r, by_room.get(r.id, [])) for r in rooms]
 
 
+@router.post("/rooms/local-controlled", status_code=201)
+async def create_and_start_local_controlled_room(
+    body: CreateRoomRequest,
+    user: Annotated[User, Depends(get_current_player)],
+    db: AsyncSession = Depends(get_db_session),
+) -> dict:
+    """Create a controlled room with 2-4 local pass-and-play seats hosted on one device."""
+    room_code = await _allocate_unique_room_code(db)
+    room = GameRoom(
+        room_code=room_code,
+        name=body.name.strip() or "Local Pass & Play",
+        host_user_id=user.id,
+        mode="controlled",
+        status="in_progress",
+        max_players=body.max_players,
+        is_private=False,
+        remote_control_enabled=True,
+    )
+    db.add(room)
+    await db.flush()
+
+    players: list[GamePlayer] = []
+    for idx in range(body.max_players):
+        color = COLORS[idx]
+        pl = GamePlayer(
+            room_id=room.id,
+            user_id=user.id if idx == 0 else None,
+            display_name=f"{color.title()} (Local)" if idx > 0 else user.display_name,
+            color=color,
+            seat_index=idx,
+            is_ready=True,
+        )
+        players.append(pl)
+        db.add(pl)
+    await db.flush()
+
+    session_obj = GameSession(
+        room_id=room.id,
+        session_number=1,
+        status="active",
+        current_turn_player_id=players[0].id,
+        current_turn_number=1,
+        turn_phase="awaiting_roll",
+    )
+    db.add(session_obj)
+    await db.flush()
+
+    tokens: list[PlayerToken] = []
+    for pl in players:
+        for t_idx in range(TOKENS_PER_PLAYER):
+            tok = PlayerToken(
+                session_id=session_obj.id,
+                player_id=pl.id,
+                token_index=t_idx,
+                state="home_base",
+                position=HOME_BASE_POSITION,
+                is_safe=True,
+            )
+            tokens.append(tok)
+            db.add(tok)
+
+    await db.commit()
+    return serialize_public_state(room, session_obj, players, tokens)
+
+
 @router.post("/rooms", response_model=RoomResponse, status_code=201)
 async def create_room(
     body: CreateRoomRequest,

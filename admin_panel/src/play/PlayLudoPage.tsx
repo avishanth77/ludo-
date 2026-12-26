@@ -110,8 +110,6 @@ export const PlayLudoPage: React.FC = () => {
   const [validMoves, setValidMoves] = useState<number[]>([]);
   const [status, setStatus] = useState('Tap Roll Dice to start!');
   const [rolling, setRolling] = useState(false);
-  const [localControlEnabled, setLocalControlEnabled] = useState(false);
-  const [queuedLocalDice, setQueuedLocalDice] = useState<number | null>(null);
 
   // Online room state (optional — works with your Remote Dice Control Center!)
   const [onlineCode, setOnlineCode] = useState('');
@@ -120,6 +118,7 @@ export const PlayLudoPage: React.FC = () => {
   const [onlineSessionId, setOnlineSessionId] = useState('');
   const [onlineError, setOnlineError] = useState('');
   const [onlineMyUserId, setOnlineMyUserId] = useState('');
+  const [isPassAndPlayHost, setIsPassAndPlayHost] = useState(false);
   const [ws, setWs] = useState<WebSocket | null>(null);
   const [onlineState, setOnlineState] = useState<{
     current_turn_player_id?: string | null;
@@ -143,12 +142,7 @@ export const PlayLudoPage: React.FC = () => {
     setRolling(true);
     playTone(520, soundOn);
     setTimeout(() => {
-      const dice = localControlEnabled && queuedLocalDice !== null
-        ? queuedLocalDice
-        : Math.floor(Math.random() * 6) + 1;
-      if (localControlEnabled && queuedLocalDice !== null) {
-        setQueuedLocalDice(null);
-      }
+      const dice = Math.floor(Math.random() * 6) + 1;
       const res = applyRollLocal(game, dice);
       setGame(res.next);
       setValidMoves(res.validMoves);
@@ -195,10 +189,91 @@ export const PlayLudoPage: React.FC = () => {
     }
   }, [mode, game, rolling, validMoves]);
 
+  // Connect to a backend-hosted WebSocket room (used by both Online & Admin-Controlled Pass & Play)
+  const connectRoomSocket = (roomCode: string, accessToken: string) => {
+    const socket = new WebSocket(`${WS_BASE}/ws/rooms/${roomCode}`);
+    socket.onopen = () => {
+      socket.send(JSON.stringify({ event: 'auth', token: accessToken }));
+    };
+    socket.onmessage = (evt) => {
+      const msg = JSON.parse(evt.data);
+      if (msg.event === 'connection.ready') {
+        setOnlineState(msg.payload);
+        setOnlineSessionId(msg.payload.session_id || '');
+        setOnlineRoomControlled(Boolean(msg.payload.is_controlled));
+        setOnlineError('');
+        setStatus(msg.payload.is_controlled ? 'Connected to CONTROLLED room!' : 'Connected to Fair Play room!');
+      } else if (msg.event === 'game.started' || msg.event === 'room.updated') {
+        setOnlineError('');
+        setStatus('Game started! Roll the dice!');
+        socket.send(JSON.stringify({ event: 'state.sync_request', payload: { last_seen_seq: msg.seq } }));
+      } else if (msg.event === 'dice.rolled') {
+        setOnlineError('');
+        setStatus(`Rolled ${msg.payload.value}!`);
+        setValidMoves(msg.payload.valid_token_indices || []);
+        socket.send(JSON.stringify({ event: 'state.sync_request', payload: { last_seen_seq: msg.seq } }));
+      } else if (msg.event === 'token.moved') {
+        setOnlineError('');
+        setValidMoves([]);
+        socket.send(JSON.stringify({ event: 'state.sync_request', payload: { last_seen_seq: msg.seq } }));
+      } else if (msg.event === 'error') {
+        setOnlineError(msg.payload.message);
+        setStatus(msg.payload.message);
+      }
+    };
+    setWs(socket);
+  };
+
+  // Start a Local Pass & Play match hosted on backend so ONLY Admin Panel controls dice
+  const startPassAndPlayAdminControlled = async (count: number) => {
+    setOnlineError('');
+    try {
+      const uname = `local_${Math.floor(Math.random() * 99999)}`;
+      const authRes = await fetch(`${API_BASE}/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: uname,
+          email: `${uname}@example.com`,
+          password: `Pass${Math.random().toString(36).slice(2)}!`,
+          display_name: 'Red (Local)',
+        }),
+      });
+      if (!authRes.ok) throw new Error('Could not start local session');
+      const auth = await authRes.json();
+      const meRes = await fetch(`${API_BASE}/users/me`, {
+        headers: { Authorization: `Bearer ${auth.access_token}` },
+      });
+      if (meRes.ok) {
+        const me = await meRes.json();
+        setOnlineMyUserId(me.id);
+      }
+      const roomRes = await fetch(`${API_BASE}/rooms/local-controlled`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.access_token}` },
+        body: JSON.stringify({ name: 'Local Pass & Play', mode: 'controlled', max_players: count }),
+      });
+      if (!roomRes.ok) throw new Error('Could not create local controlled room');
+      const room = await roomRes.json();
+      setOnlineCode(room.room_code);
+      setIsPassAndPlayHost(true);
+      setOnlineRoomControlled(true);
+      setPlayerCount(count);
+      setValidMoves([]);
+      connectRoomSocket(room.room_code, auth.access_token);
+      setMode('online');
+    } catch (err: unknown) {
+      setOnlineError(err instanceof Error ? err.message : 'Failed to start');
+      // Fallback to pure offline local play if backend is unreachable
+      startLocal(count, false);
+    }
+  };
+
   // Quick Online Join via Backend REST + WS
   const joinOnlineRoom = async (e: React.FormEvent) => {
     e.preventDefault();
     setOnlineError('');
+    setIsPassAndPlayHost(false);
     try {
       const uname = (onlinePlayerName.trim() || `player_${Math.floor(Math.random() * 9999)}`).replace(/[^a-zA-Z0-9_]/g, '_');
       const authRes = await fetch(`${API_BASE}/auth/register`, {
@@ -237,38 +312,7 @@ export const PlayLudoPage: React.FC = () => {
       }
       const room = await joinRes.json();
       setOnlineRoomControlled(Boolean(room.is_controlled));
-
-      const socket = new WebSocket(`${WS_BASE}/ws/rooms/${code}`);
-      socket.onopen = () => {
-        socket.send(JSON.stringify({ event: 'auth', token: auth.access_token }));
-      };
-      socket.onmessage = (evt) => {
-        const msg = JSON.parse(evt.data);
-        if (msg.event === 'connection.ready') {
-          setOnlineState(msg.payload);
-          setOnlineSessionId(msg.payload.session_id || '');
-          setOnlineRoomControlled(Boolean(msg.payload.is_controlled));
-          setOnlineError('');
-          setStatus(msg.payload.is_controlled ? 'Connected to CONTROLLED room!' : 'Connected to Fair Play room!');
-        } else if (msg.event === 'game.started' || msg.event === 'room.updated') {
-          setOnlineError('');
-          setStatus('Game started! Roll the dice!');
-          socket.send(JSON.stringify({ event: 'state.sync_request', payload: { last_seen_seq: msg.seq } }));
-        } else if (msg.event === 'dice.rolled') {
-          setOnlineError('');
-          setStatus(`Rolled ${msg.payload.value}!`);
-          setValidMoves(msg.payload.valid_token_indices || []);
-          socket.send(JSON.stringify({ event: 'state.sync_request', payload: { last_seen_seq: msg.seq } }));
-        } else if (msg.event === 'token.moved') {
-          setOnlineError('');
-          setValidMoves([]);
-          socket.send(JSON.stringify({ event: 'state.sync_request', payload: { last_seen_seq: msg.seq } }));
-        } else if (msg.event === 'error') {
-          setOnlineError(msg.payload.message);
-          setStatus(msg.payload.message);
-        }
-      };
-      setWs(socket);
+      connectRoomSocket(code, auth.access_token);
       setMode('online');
     } catch (err: unknown) {
       setOnlineError(err instanceof Error ? err.message : 'Connection failed');
@@ -290,7 +334,9 @@ export const PlayLudoPage: React.FC = () => {
   const turnOnlinePlayer = mode === 'online'
     ? onlineState?.players.find((p) => p.id === onlineState?.current_turn_player_id)
     : undefined;
-  const isMyOnlineTurn = mode === 'online' && Boolean(myOnlinePlayer && myOnlinePlayer.id === onlineState?.current_turn_player_id);
+  const isMyOnlineTurn =
+    mode === 'online' &&
+    (isPassAndPlayHost || Boolean(myOnlinePlayer && myOnlinePlayer.id === onlineState?.current_turn_player_id));
 
   const moveOnline = (tokenIndex: number) => {
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
@@ -345,10 +391,10 @@ export const PlayLudoPage: React.FC = () => {
               Play vs Computer
             </button>
             <button
-              onClick={() => startLocal(playerCount, false)}
+              onClick={() => startPassAndPlayAdminControlled(playerCount)}
               className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800 py-3 text-sm font-semibold text-white hover:bg-slate-700"
             >
-              <Users className="h-4 w-4" /> Local Pass & Play
+              <Users className="h-4 w-4" /> Local Pass & Play (Admin Controlled)
             </button>
           </div>
 
@@ -390,33 +436,17 @@ export const PlayLudoPage: React.FC = () => {
       {/* Header */}
       <div className="flex w-full max-w-[420px] items-center justify-between gap-2">
         <button
-          onClick={() => { ws?.close(); setMode('menu'); }}
+          onClick={() => { ws?.close(); setIsPassAndPlayHost(false); setMode('menu'); }}
           className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300"
         >
           ← Menu
         </button>
-        {((mode === 'online' && onlineRoomControlled) || (mode === 'local' && localControlEnabled)) && (
+        {mode === 'online' && onlineRoomControlled && (
           <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/50 bg-amber-500/20 px-2.5 py-1 text-[10px] font-bold text-amber-300">
-            <Shield className="h-3 w-3" /> {mode === 'local' ? 'CONTROLLED (LOCAL)' : 'CONTROLLED ROOM'}
+            <Shield className="h-3 w-3" /> CONTROLLED ROOM {onlineCode ? `• ${onlineCode}` : ''}
           </span>
         )}
         <div className="flex items-center gap-1">
-          {mode === 'local' && (
-            <button
-              onClick={() => {
-                setLocalControlEnabled((v) => !v);
-                setQueuedLocalDice(null);
-              }}
-              className={`rounded-lg border px-2 py-1.5 text-[10px] font-bold ${
-                localControlEnabled
-                  ? 'border-amber-500/60 bg-amber-500/20 text-amber-300'
-                  : 'border-slate-800 bg-slate-900 text-slate-400'
-              }`}
-              title="Toggle local dice control"
-            >
-              Dice Ctrl
-            </button>
-          )}
           <button onClick={() => setSoundOn(!soundOn)} className="rounded-lg border border-slate-800 bg-slate-900 p-1.5 text-slate-300" aria-label="Toggle sound">
             {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
           </button>
@@ -513,31 +543,6 @@ export const PlayLudoPage: React.FC = () => {
         </svg>
       </div>
 
-      {/* Local Dice Control Bar (only when toggled ON in Local Pass & Play) */}
-      {mode === 'local' && localControlEnabled && !isFinished && (
-        <div className="mb-2 w-full max-w-[420px] rounded-2xl border border-amber-500/40 bg-amber-500/10 p-2.5">
-          <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-amber-300">
-            <span>Next roll for {currentPlayer?.name}</span>
-            <span>{queuedLocalDice ? `Queued: ${queuedLocalDice}` : 'Random'}</span>
-          </div>
-          <div className="grid grid-cols-6 gap-1.5">
-            {[1, 2, 3, 4, 5, 6].map((val) => (
-              <button
-                key={`lc-${val}`}
-                onClick={() => setQueuedLocalDice(queuedLocalDice === val ? null : val)}
-                className={`rounded-lg py-1.5 text-sm font-extrabold tabular-nums transition ${
-                  queuedLocalDice === val
-                    ? 'bg-amber-500 text-slate-950 ring-2 ring-white'
-                    : 'border border-amber-500/40 bg-slate-950 text-amber-200 hover:bg-amber-500/20'
-                }`}
-              >
-                {val}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* Bottom Controls */}
       <div className="w-full max-w-[420px] rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-xl">
         {isFinished ? (
@@ -560,13 +565,23 @@ export const PlayLudoPage: React.FC = () => {
               )}
               {mode === 'online' && onlineSessionId && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {myOnlinePlayer && (
+                  {!isPassAndPlayHost && myOnlinePlayer && (
                     <span className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${BG_TINT[myOnlinePlayer.color]}`}>
                       You: {myOnlinePlayer.color}
                     </span>
                   )}
-                  <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${isMyOnlineTurn ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>
-                    {isMyOnlineTurn ? 'Your Turn!' : `Turn: ${turnOnlinePlayer?.color || 'waiting'}`}
+                  <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                    isPassAndPlayHost && turnOnlinePlayer
+                      ? `border ${BG_TINT[turnOnlinePlayer.color]}`
+                      : isMyOnlineTurn
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-slate-800 text-slate-400'
+                  }`}>
+                    {isPassAndPlayHost
+                      ? `Turn: ${turnOnlinePlayer?.color || 'waiting'}`
+                      : isMyOnlineTurn
+                        ? 'Your Turn!'
+                        : `Turn: ${turnOnlinePlayer?.color || 'waiting'}`}
                   </span>
                 </div>
               )}
